@@ -15,6 +15,7 @@ TARGETS = (2, 4)       # take-profit in multiples of risk
 LOOKBACK = 20          # bars used for "broke previous low/high"
 FRESH_HOURS = 3        # only report blocks confirmed within this many hours
 STATE = "sent.json"
+TIMEZONE = "Europe/Oslo"   # the local time shown in the Telegram message
 
 
 def fetch(tf, now):
@@ -94,22 +95,41 @@ def message(s):
     ])
 
 
-def main():
-    now = pd.Timestamp.now(tz="UTC")
-    sent = json.load(open(STATE)) if os.path.exists(STATE) else []
-    signals = scan(fetch, now, sent)
-    json.dump(sent[-500:], open(STATE, "w"))
-    if not signals:
-        print("No new block.", now)
-        return
+def send(text):
+    print(text, "\n")
     tok, chat = os.getenv("TELEGRAM_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
-    for s in signals:
-        text = message(s)
-        print(text, "\n")
-        if tok and chat:
+    if tok and chat:
+        for k in range(0, len(text), 4000):          # Telegram limit is 4096 characters
             r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
-                              data={"chat_id": chat, "text": text}, timeout=20)
+                              data={"chat_id": chat, "text": text[k:k+4000]}, timeout=20)
             print("Telegram:", r.status_code)
+
+
+def main():
+    from zoneinfo import ZoneInfo
+    now = pd.Timestamp.now(tz="UTC")
+    run = os.getenv("GITHUB_RUN_NUMBER", "?")        # GitHub counts the runs for us
+    local = now.tz_convert(ZoneInfo(TIMEZONE))
+    head = f"Run {run}  |  Start {now:%Y-%m-%d %H:%M} UTC ({local:%H:%M} {TIMEZONE})"
+    errors = []
+
+    def safe_fetch(tf, t):
+        try:
+            return fetch(tf, t)
+        except Exception as e:                       # one bad download must not stop the others
+            errors.append(f"{tf}: {type(e).__name__}")
+            return pd.DataFrame(columns=["open", "high", "low", "close"])
+
+    sent = json.load(open(STATE)) if os.path.exists(STATE) else []
+    signals = scan(safe_fetch, now, sent)
+    json.dump(sent[-500:], open(STATE, "w"))
+    if signals:
+        result = f"Result: Found {len(signals)} setup(s)\n\n" + "\n\n".join(message(s) for s in signals)
+    else:
+        result = "Result: Not Found Any Setups"
+    if errors:
+        result += "\n\nCould not read data for: " + ", ".join(errors)
+    send(head + "\n" + result)
 
 
 if __name__ == "__main__":
