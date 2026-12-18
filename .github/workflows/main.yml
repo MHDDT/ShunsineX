@@ -1,7 +1,7 @@
 name: block-scanner
 on:
   schedule:
-    - cron: "*/10 * * * 1-5"   # every 10 minutes, Monday to Friday (UTC)
+    - cron: "*/15 * * * *"   # every 15 minutes, Everyday (UTC)
   workflow_dispatch:           # lets you run it by hand
 permissions:
   contents: write              # needed to save sent.json
