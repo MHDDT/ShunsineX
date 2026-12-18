@@ -97,12 +97,19 @@ def message(s):
 
 def send(text):
     print(text, "\n")
-    tok, chat = os.getenv("TELEGRAM_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
-    if tok and chat:
-        for k in range(0, len(text), 4000):          # Telegram limit is 4096 characters
+    tok = (os.getenv("TELEGRAM_TOKEN") or "").strip()
+    chat = (os.getenv("TELEGRAM_CHAT_ID") or "").strip()
+    if not tok or not chat:
+        print("TELEGRAM NOT SENT: secret missing ->",
+              "TELEGRAM_TOKEN" if not tok else "", "TELEGRAM_CHAT_ID" if not chat else "")
+        return
+    for k in range(0, len(text), 4000):              # Telegram limit is 4096 characters
+        try:
             r = requests.post(f"https://api.telegram.org/bot{tok}/sendMessage",
                               data={"chat_id": chat, "text": text[k:k+4000]}, timeout=20)
-            print("Telegram:", r.status_code)
+            print("Telegram status:", r.status_code, "OK" if r.ok else "FAILED -> " + r.text)
+        except Exception as e:
+            print("TELEGRAM FAILED:", type(e).__name__)
 
 
 def main():
